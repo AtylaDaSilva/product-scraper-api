@@ -1,0 +1,18 @@
+[project]
+name = "product-scraper-api"
+version = "0.1.0"
+description = "Backend API for the Product Scraper project"
+authors = [
+    {name = "Atyla da Silva",email = "atylamendes97@gmail.com"}
+]
+requires-python = ">=3.14,<4"
+dependencies = [
+    "pydantic (>=2.13.4,<3.0.0)",
+    "fastapi[standard] (>=0.137.0,<0.138.0)",
+    "loguru (>=0.7.3,<0.8.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
