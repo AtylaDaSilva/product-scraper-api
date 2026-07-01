@@ -1,30 +1,28 @@
-"""
-Spider Scrapy para buscar um produto na Amazon Brasil e extrair
-nome, preço e imagem dos resultados da primeira página.
-
-Como rodar:
-    pip install scrapy
-    scrapy runspider amazon_ps5_spider.py -o resultados_ps5.json
-
-O arquivo resultados_ps5.json será gerado com a lista de produtos em JSON.
-"""
-
-import scrapy
+from scrapy.spiders import CrawlSpider, Rule
+from scrapy.linkextractors import LinkExtractor
+from scrapy import Request
+from scrapy.http.response import Response
 from urllib.parse import quote
+from typing import Any
 
 
-class AmazonPS5Spider(scrapy.Spider):
-    name = "amazon_ps5"
+class AmazonCrawlSpider(CrawlSpider):
+    name = "amazoncrawlspider"
     allowed_domains = ["amazon.com.br"]
-
-    # Produto hardcoded, conforme pedido
-    PRODUCT = "Playstation 5"
+    rules = (
+        Rule(
+            LinkExtractor(restrict_xpaths="//a[@role='button' and normalize-space()='Próximo']"),
+            callback="parse_page",
+            follow=True,
+        ),
+    )
 
     custom_settings = {
         # A Amazon bloqueia parte dos bots via robots.txt; desativamos
         # a verificação para conseguir acessar a busca.
         "ROBOTSTXT_OBEY": False,
-        "DOWNLOAD_DELAY": 2,
+        "DOWNLOAD_DELAY": 5,
+        "RANDOMIZE_DOWNLOAD_DELAY": True,
         "CONCURRENT_REQUESTS_PER_DOMAIN": 1,
         "RETRY_TIMES": 3,
         "USER_AGENT": (
@@ -43,30 +41,31 @@ class AmazonPS5Spider(scrapy.Spider):
             "Sec-Fetch-Site": "none",
             "Sec-Fetch-User": "?1",
         },
+        # "HTTPERROR_ALLOWED_CODES": [503],  # ! TEMP
     }
 
+    def __init__(self, product_name: str, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.product_name = product_name
+
     async def start(self):
-        query = quote(self.PRODUCT)
-        url = f"https://www.amazon.com.br/s?k={query}"
-        yield scrapy.Request(
+        url = f"https://www.amazon.com.br/s?k={quote(self.product_name)}"
+        yield Request(
             url,
-            callback=self.parse,
+            callback=self.parse_page,
             headers={"Referer": "https://www.amazon.com.br/"},
         )
 
-    def start_requests(self):
-        # Mantido por compatibilidade com versões do Scrapy anteriores
-        # à 2.13 (que não possuem o método start() assíncrono).
-        query = quote(self.PRODUCT)
-        url = f"https://www.amazon.com.br/s?k={query}"
-        yield scrapy.Request(
-            url,
-            callback=self.parse,
-            headers={"Referer": "https://www.amazon.com.br/"},
-        )
+    def parse_start_url(self, response: Response, **kwargs: Any):
+        yield from self.parse_page(response)
 
-    def parse(self, response):
+    def parse_page(self, response):
         self.logger.info(f"Status: {response.status} | URL final: {response.url}")
+
+        if response.status != 200:
+            self.logger.warning(f"Status {response.status} — salvando body pra inspeção")
+            with open("debug_503.html", "wb") as f:
+                f.write(response.body)
 
         # Cada card de produto na página de busca
         results = response.css(
